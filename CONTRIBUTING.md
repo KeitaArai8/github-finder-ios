@@ -74,14 +74,15 @@ Closes #42
 
 ## テスト
 
-- Model（State Holder）を変更する場合は **対応するテストを必ず追加・更新**
-- Data 層（Repository / DataSource）変更時も同様
-- テストは **Swift Testing** (`@Test`, `#expect`, `#require`) で記述
-- AAA パターン（`// Arrange:` / `// Act:` / `// Assert:`）のコメントを各テストに明記
+Model（State Holder）と Data 層（Repository / DataSource）の挙動を変更する PR には、対応するテストの追加・更新が必要です。書き方は [.claude/rules/testing.md](./.claude/rules/testing.md) にまとめています。
 
 ## Preview の追加
 
 新規 View を追加する場合、可能な限り `#Preview` を追加してください。モック Model は既存の `_setPreviewState(...)` パターンを参考にしてください。
+
+## Claude Code を使う
+
+構成と日々の流れは、TCA 版の [Claude Code の使い方](https://github.com/KeitaArai8/github-finder-ios-tca/blob/main/docs/claude-code.md) を参照してください。このリポジトリでは、テストは `GitHubFinderKit` パッケージで実行します（[verify](./.claude/skills/verify/SKILL.md)）。
 
 ## PR の送付
 
