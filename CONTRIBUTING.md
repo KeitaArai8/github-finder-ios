@@ -74,14 +74,15 @@ Closes #42
 
 ## テスト
 
-- Model（State Holder）を変更する場合は **対応するテストを必ず追加・更新**
-- Data 層（Repository / DataSource）変更時も同様
-- テストは **Swift Testing** (`@Test`, `#expect`, `#require`) で記述
-- AAA パターン（`// Arrange:` / `// Act:` / `// Assert:`）のコメントを各テストに明記
+Model（State Holder）と Data 層（Repository / DataSource）の挙動を変更する PR には、対応するテストの追加・更新が必要です。書き方は [.claude/rules/testing.md](./.claude/rules/testing.md) にまとめています。
 
 ## Preview の追加
 
 新規 View を追加する場合、可能な限り `#Preview` を追加してください。モック Model は既存の `_setPreviewState(...)` パターンを参考にしてください。
+
+## Claude Code を使う
+
+構成と日々の流れは、TCA 版の [Claude Code の使い方](https://github.com/KeitaArai8/github-finder-ios-tca/blob/main/docs/claude-code.md) を参照してください。
 
 ## PR の送付
 
@@ -94,9 +95,19 @@ Closes #42
 ### マージ基準
 
 - CI 緑
-- 最低 1 名のレビュー承認
+- メンテナーの確認
 - コンフリクトなし
 - PR テンプレートのチェックリストを全てクリア
+
+GitHub 側の都合で macOS の runner が割り当てられず、CI が一度も実行されないことがあります。そのときは、CI が緑になる代わりに、メンテナーが次のことを確かめてマージします。
+
+| 変更 | CI の代わりに確かめること |
+|---|---|
+| ドキュメントや Claude Code の設定だけ | 差分のレビュー |
+| アプリのコード、依存ライブラリ | `verify` スキルの手順で、画面とユニットテストを確かめる。マージ後に `main` の CI も見る |
+| CI の設定 | 代わりはない。CI が実行されるまで待つ |
+
+ビルドやテストが実行されて失敗したときは、直すまでマージしません。
 
 ## セキュリティ脆弱性
 
