@@ -13,10 +13,7 @@ concurrency:
 jobs:
   build-and-test:
     name: Build & Test
-    # `xcode-27` is a preview runner label whose image ships Xcode 27.0/27.1,
-    # matching the local toolchain (Xcode 27.1 / Swift 6.4).
-    # Fallback: if the preview label is unavailable, use `macos-26` (macos-latest)
-    # with Xcode 26.6 and set `xcode-version` below accordingly.
+    # Xcode 27 が入った runner。使うバージョンは下の `xcode-version` で固定する。
     runs-on: xcode-27
 
     steps:
@@ -34,8 +31,7 @@ jobs:
       - name: Resolve Swift Packages
         run: xcodebuild -resolvePackageDependencies -project GitHubFinder.xcodeproj -scheme GitHubFinder -derivedDataPath DerivedData
 
-      # xcbeautify is preinstalled on the xcode-27 image (3.2.1); no brew step needed.
-      # If it is ever missing, add a `brew install xcbeautify` step here.
+      # xcbeautify は runner に入っているため、インストールの手順は要らない。
       - name: Build for testing
         run: |
           set -o pipefail

@@ -1,249 +1,75 @@
 ---
 name: defacto-check
-description: 公式 defacto reference (Apple docs / 各種 Releases) を巡回し、前回スナップショットからの差分を検出する。検出した変更は GitHub Issue として自動起票し、本 repo の実装メンテナンスを促す。手動実行型 (Phase 1)。`/defacto-check`、`/defacto-check --dry-run`、`/defacto-check --source=apple-swiftui` などで使用する。
+description: Apple と Swift の公式ドキュメント、リリースノート、CI の runner の変更を調べ、前回からの差分のうち、このリポジトリに関係するものを GitHub Issue にする。
+argument-hint: "[--dry-run] [--source=<id>]"
+disable-model-invocation: true
 ---
 
-# /defacto-check — 公式 defacto 自動追従ハーネス (Phase 1)
+# /defacto-check — 公式の変更を調べて Issue にする
 
-このスキルは **本 repo 限定** で動作する。`.claude/skills/defacto-check/sources.yaml` に定義された defacto reference を巡回し、変更を検出した上で本 repo に Issue を自動起票する。
+調べる先は [sources.yaml](sources.yaml)、前回の結果は `state/state.json`（Git の管理外）にある。
 
-## 引数
+| 引数 | 動作 |
+|---|---|
+| `--dry-run` | Issue を作らず、同じ内容を画面に出す。`state.json` には、まだ記録のない source だけを書く |
+| `--source=<id>` | その 1 件だけを調べる |
 
-| 引数 | 意味 | デフォルト |
+## 1. 準備する
+
+- `gh auth status` と `git remote get-url origin` を確かめる。どちらかが使えなければ `--dry-run` に切り替え、そのことを伝える。
+- `state.json` がなければ初回とみなす。壊れていて読めなければ、`state.json.broken` に名前を変えて残し、初回とみなす。
+
+## 2. 変更を見つける
+
+| `type` | 調べ方 | 記録する `signature` |
 |---|---|---|
-| `--dry-run` | Issue を起票せず Markdown レポートを stdout に出力 | false |
-| `--source=<id>` | 特定 source (例: `apple-swiftui`) のみチェック | 全 source |
-| `--force` | state を無視して全 source を新規扱いで検査 (state の prime 用) | false |
-| `--no-noise-filter` | sources.yaml の `noise_filter.keywords` を無視して全変化を報告 | false |
+| `web_doc` | WebFetch で、`noise_filter.keywords` に当てはまる項目（API 名、見出し、バージョンなど）を抜き出し、前回の `items` と比べる | なし（抜き出した項目を `items` に残す） |
+| `github_releases` | `gh api "repos/<repo>/releases?per_page=100"` で、前回のタグより新しいリリースをすべて読む | `release:<最新の tag>` |
+| `github_commits` | `gh api --paginate "repos/<repo>/compare/<前回の sha>...<branch>?per_page=100"` で、前回より後のコミットをすべて読む | `commit:<最新の sha>` |
 
-## sources.yaml の `role` フィールド
+- 報告するのは、`noise_filter.keywords` のどれかに当てはまる変更だけにする。空なら、すべて報告する。
+- 前回の記録がない source と、記録に `items` がない `web_doc` は、今の状態を記録するだけで報告しない。比べる相手がなく、既存の内容がすべて変更に見えるため。
+- 読めなかった source は記録を更新せず、最後にエラーとして報告する。
 
-各 source は `role:` で監視の位置づけを持つ。
+## 3. このリポジトリへの影響を確かめる
 
-| role | 対象 | 扱い |
-|---|---|---|
-| `official` | Apple の公式ドキュメント・リリースノート。本 repo（iOS）は Apple が唯一の公式ソースなので、全 source がこれ | 層の区別なし |
+変更された API や設定の名前を `git grep` で探し、重要度を決める。
 
-`design` / `version` / `third-party` は Android 版の repo で使う role で、本 repo の sources.yaml には現れない。
+| 重要度 | 基準 |
+|---|---|
+| `breaking` | 使っているものが削除された、または動かなくなる |
+| `migration` | 使っているものが非推奨になった、または置き換え先が示された |
+| `info` | 使っていない、または対応が要らない |
 
-## 前提条件
+## 4. Issue を作る
 
-実行前に以下を満たしていること:
+`breaking` と `migration` は、変更ごとに Issue を作る。`info` は最後の報告にだけ書く。同じ変更の Issue がすでにないかを、`gh issue list --state all --search` で先に確かめる。
 
-1. **`gh` CLI 認証済み**: `gh auth status` で OK 表示
-   - 失敗する場合は `gh auth login` で認証
-2. **GitHub repo 作成済み** (Issue 起票時のみ必要):
-   - `git remote get-url origin` で github.com URL が返る
-   - 未作成なら `--dry-run` で利用
-3. **本 repo に以下のラベル登録**:
-   - `defacto-watch` (この skill が起票した Issue の identifier)
-   - `severity:info` / `severity:migration` / `severity:breaking`
-   - 未作成でも skill は動作する (gh が自動でラベル無しの Issue を作る)
-
-## ワークフロー
-
-以下の順序で必ず実行する。
-
-### Step 1: 引数の解析と環境確認
-
-1. ユーザの呼び出しから `--dry-run`, `--source=...`, `--force`, `--no-noise-filter` を抽出
-2. `gh auth status` を実行し認証状態を確認 (`--dry-run` 時はスキップ可)
-3. `git remote get-url origin` から GitHub repo URL を取得
-   - `git@github.com:<owner>/<repo>.git` または `https://github.com/<owner>/<repo>` 形式から `<owner>/<repo>` を抽出
-   - sources.yaml の `repo_override.github` が non-null ならそちらを優先
-   - origin が無く override も無ければ自動的に `--dry-run` モードに切り替え (Issue 起票せず stdout 出力のみ) し、ユーザに通知
-
-### Step 2: sources.yaml の読み込み
-
-`Read` ツールで `.claude/skills/defacto-check/sources.yaml` を読み、`sources` 配列を取得する。`--source=<id>` 指定時は該当 1 件のみに絞る。
-
-### Step 3: 既存 state の読み込み
-
-`.claude/skills/defacto-check/state/state.json` を `Read` で読む。存在しなければ空 `{}` として扱う。state の構造:
-
-```json
-{
-  "<source-id>": {
-    "last_checked": "2026-04-30T10:00:00Z",
-    "signature": "sha256:abc..." or "commit:<sha>" or "release:<tag>",
-    "summary": "前回観測時のページ概要 (web_doc 用)"
-  }
-}
-```
-
-### Step 4: 各 source のチェック
-
-各 source について type 別に処理する。`--force` 時は state を空として扱う。
-
-#### type: `web_doc`
-
-1. `WebFetch` でページを取得し、Claude として「ページの要点を 200 字以内で要約」してもらう
-2. state に signature がある場合: 前回の summary と今回の要約を比較。`noise_filter.keywords` のいずれかが今回の要約に含まれていれば「変更あり」、含まれていなければ skip
-3. state に signature が無い (初回): 「初回観測」として要約のみ記録、Issue は起票しない (priming)
-4. 変更検出時: WebFetch 結果を再度精読し、具体的な変更点 (新 API、deprecated、推奨パターン変更など) を抽出してレポートに含める
-
-#### type: `github_releases`
-
-1. `gh api repos/<repo>/releases/latest --jq '.tag_name + "|" + .published_at + "|" + .name'` で最新リリースを取得
-2. state の signature (`release:<tag>`) と比較
-3. tag が変わっていれば: `gh api repos/<repo>/releases/latest --jq '.body'` でリリースノートを取得し、`noise_filter.keywords` を含むかチェック
-4. 含めば「変更あり」、含まなければ「該当変更無し (バージョン bump のみ)」として info レベルで記録
-
-#### type: `github_commits`
-
-1. `gh api repos/<repo>/commits/<branch> --jq '.sha + "|" + .commit.author.date'` で latest commit を取得
-2. state の signature (`commit:<sha>`) と比較
-3. SHA が変わっていれば: `gh api repos/<repo>/commits?since=<state.last_checked>&sha=<branch> --jq '.[] | .sha + " " + .commit.message'` で当該期間のコミット一覧を取得
-4. コミットメッセージに `noise_filter.keywords` を含むものがあれば「変更あり」として該当コミット群を抽出
-
-### Step 5: 変更の重要度分類
-
-検出した各変更について以下のいずれかに分類する:
-
-| Severity | 判定基準 | ラベル |
-|---|---|---|
-| `breaking` | "BREAKING", "Removed", "Discontinued" 等を含む / 既存実装が壊れる可能性 | `severity:breaking` |
-| `migration` | "Deprecated", "Replaced by", "renamed" 等 / 段階的移行が必要 | `severity:migration` |
-| `info` | 新 API 追加 / docs 構成変更 / 推奨ガイダンス調整 | `severity:info` |
-
-判定は Claude が変更内容を読んで決定する。
-
-本 repo の source はすべて `official` role なので、role による追加ルールは無い。
-
-### Step 6: 現実装との照合
-
-検出した変更が **本 repo の実装に該当するか** を可能な範囲で確認する:
-
-1. `grep -r "<関連 API 名>" GitHubFinder/ FavoriteWidget/ DesignSystemCatalog/ Packages/` 等で該当 API の使用箇所を探す
-2. 該当箇所があれば Issue 本文に「現実装での該当箇所」セクションを追加 (ファイルパス + 行番号)
-3. 該当箇所が無ければ「現実装には該当無し (情報のみ)」と記載し、severity を `info` に降格
-
-### Step 7: Issue 起票 (or dry-run 出力)
-
-各変更について以下のフォーマットで Issue を作成する。
-
-#### Issue タイトル
-
-```
-[defacto-watch] <source-id>: <短い変更要約>
-```
-
-例:
-- `[defacto-watch] apple-swiftui: View.onChange の引数仕様が更新`
-- `[defacto-watch] xcode-27-release-notes: Xcode 27.X リリース (breaking change あり)`
-
-#### Issue 本文 (Markdown)
+- タイトル: `[defacto-watch] <source-id>: <変更の要約>`
+- ラベル: `defacto-watch`。なければ `gh label create defacto-watch` で作る（ないラベルを指定すると、`gh issue create` が失敗するため）。
+- 本文: 次の形にする。
 
 ```markdown
-## 概要
+## 変更内容
+<何がどう変わったか>
 
-<変更の 2-3 行要約>
+## このリポジトリへの影響
+重要度: <breaking | migration>
+- `path/to/file.swift:42` — <使っている箇所の説明>
+
+## 対応案
+<何をどう直すか>
 
 ## 出典
-
-- **Source**: <source-name>
-- **URL**: <source-url>
-- **検出日**: <YYYY-MM-DD>
-- **Severity**: <breaking|migration|info>
-
-## 変更内容
-
-<具体的な変更点。API 名、新シグネチャ、deprecated になったもの等>
-
-## 現実装での該当箇所
-
-<grep で見つかった箇所、または「該当無し」>
-
-- `path/to/file.swift:42` - <該当箇所の説明>
-
-## 推奨アクション
-
-<対応方針: 「migration: 〜に置換」「breaking: 〜を見直し」「info: 動向監視のみ」>
-
-## defacto reference
-
-- <参照 URL 1>
-- <参照 URL 2>
-
----
-🤖 Generated by `/defacto-check` skill
+<URL>（<調べた日>）
 ```
 
-#### gh issue create コマンド
+## 5. 記録して報告する
 
-```bash
-gh issue create \
-  --repo "<owner>/<repo>" \
-  --title "[defacto-watch] <source-id>: <short summary>" \
-  --label "defacto-watch,severity:<level>" \
-  --body "$(cat <<'EOF'
-<上記本文>
-EOF
-)"
+調べ終えた source ごとに、`state.json` を次の形で更新する（`--dry-run` では、まだ記録のない source だけ）。Issue の作成に失敗した source は更新しない。次の実行でもう一度見つけるため。
+
+```json
+{ "<source-id>": { "last_checked": "<ISO 8601>", "signature": "<上の表の値>", "items": ["<web_doc で抜き出した項目>"] } }
 ```
 
-`--dry-run` 時は `gh issue create` の代わりに stdout に Markdown 出力 (リポート形式)。
-
-### Step 8: state.json の更新
-
-検出処理が完了したら、各 source の signature を更新して `state/state.json` に書き戻す。
-
-- web_doc: 今回の要約を `summary` に保存、`signature` には要約の SHA256 (上位 16 桁) を保存
-- github_releases: 最新 tag を `release:<tag>` 形式で保存
-- github_commits: 最新 SHA を `commit:<sha>` 形式で保存
-- `last_checked` は現在の ISO 8601 (UTC) を記録
-
-### Step 9: 最終レポート
-
-ユーザに以下を表示:
-
-```
-✅ defacto-check 完了
-
-巡回した source: <count>
-変更を検出した source: <count>
-起票した Issue: <count> (dry-run 時はゼロ)
-スキップ (変更なし): <count>
-エラー: <count>
-
-起票した Issue:
-  - #<number> [defacto-watch] <source-id>: <title>
-  - ...
-
-state ファイル: .claude/skills/defacto-check/state/state.json (更新済み)
-```
-
-## エラーハンドリング
-
-| 状況 | 動作 |
-|---|---|
-| `gh` が未認証 | エラー表示しスキル中断。`gh auth login` を案内 |
-| WebFetch 失敗 | 該当 source は skip し、最終レポートに「エラー」として計上。state は更新しない |
-| `gh issue create` 失敗 | エラー出力 + state は更新しない (次回再試行可能) |
-| state.json が壊れている (JSON parse 失敗) | state を空として扱い、ユーザに警告表示 + バックアップを取る (`state.json.broken-<timestamp>`) |
-| labels が未作成 (`severity:*` 等) | gh が「ラベルなし」で起票する。ユーザに「ラベル作成推奨」を最終レポートで案内 |
-
-## 初回実行 (priming)
-
-state.json が存在しない初回実行では、すべての source を「初回観測」として現状を記録するのみで Issue は 1 件も起票しない。これにより 2 回目以降の実行から純粋な差分のみが検出される。
-
-ユーザに「初回 priming 完了。次回実行から差分検出が開始されます」と通知する。
-
-## ラベル準備 (推奨セットアップ)
-
-初回実行前に以下を実施しておくと、Issue が綺麗に分類される:
-
-```bash
-gh label create "defacto-watch" --description "Auto-filed by /defacto-check skill" --color "0075ca"
-gh label create "severity:info" --description "Informational, no action required" --color "0e8a16"
-gh label create "severity:migration" --description "Deprecated APIs, gradual migration" --color "fbca04"
-gh label create "severity:breaking" --description "Breaking change, immediate attention" --color "d73a4a"
-```
-
-## 設計メモ
-
-- **Phase 1 (本スキル)**: 手動実行のみ。スケジューラ無し
-- **Phase 2 (将来)**: cron + scheduled-tasks で週次自動化
-- **Phase 3 (将来)**: 軽微変更 (deprecated 置換等) を auto-PR 化
-- 本 skill は repo-local。clone した人がそのまま `/defacto-check` を使える
-- state は `.gitignore` 対象 (ローカルキャッシュ扱い)
+最後に、調べた件数、作った Issue の URL、`info` の変更、エラーになった source を報告する。
