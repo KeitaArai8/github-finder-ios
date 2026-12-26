@@ -82,7 +82,7 @@ Model（State Holder）と Data 層（Repository / DataSource）の挙動を変�
 
 ## Claude Code を使う
 
-構成と日々の流れは、TCA 版の [Claude Code の使い方](https://github.com/KeitaArai8/github-finder-ios-tca/blob/main/docs/claude-code.md) を参照してください。このリポジトリでは、テストは `GitHubFinderKit` パッケージで実行します（[verify](./.claude/skills/verify/SKILL.md)）。
+構成と日々の流れは、TCA 版の [Claude Code の使い方](https://github.com/KeitaArai8/github-finder-ios-tca/blob/main/docs/claude-code.md) を参照してください。
 
 ## PR の送付
 
@@ -95,9 +95,19 @@ Model（State Holder）と Data 層（Repository / DataSource）の挙動を変�
 ### マージ基準
 
 - CI 緑
-- 最低 1 名のレビュー承認
+- メンテナーの確認
 - コンフリクトなし
 - PR テンプレートのチェックリストを全てクリア
+
+GitHub 側の都合で macOS の runner が割り当てられず、CI が一度も実行されないことがあります。そのときは、メンテナーが変更の内容に応じて判断します。
+
+| 変更 | CI の代わりに確かめること |
+|---|---|
+| ドキュメントや Claude Code の設定だけ | 差分のレビュー |
+| アプリのコード、依存ライブラリ | `verify` スキルの手順で、画面とユニットテストを確かめる。マージ後に `main` の CI も見る |
+| CI の設定 | 代わりはない。CI が実行されるまで待つ |
+
+ビルドやテストが実行されて失敗したときは、直すまでマージしません。
 
 ## セキュリティ脆弱性
 
