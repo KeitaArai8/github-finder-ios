@@ -25,10 +25,10 @@ disable-model-invocation: true
 |---|---|---|
 | `web_doc` | WebFetch で、`noise_filter.keywords` に当てはまる項目（API 名、見出し、バージョンなど）を抜き出し、前回の `items` と比べる | なし（抜き出した項目を `items` に残す） |
 | `github_releases` | `gh api "repos/<repo>/releases?per_page=100"` で、前回のタグより新しいリリースをすべて読む | `release:<最新の tag>` |
-| `github_commits` | `gh api --paginate "repos/<repo>/commits?sha=<branch>&since=<last_checked>&per_page=100"` で、前回以降のコミットをすべて読む | `commit:<最新の sha>` |
+| `github_commits` | `gh api --paginate "repos/<repo>/compare/<前回の sha>...<branch>?per_page=100"` で、前回より後のコミットをすべて読む | `commit:<最新の sha>` |
 
 - 報告するのは、`noise_filter.keywords` のどれかに当てはまる変更だけにする。空なら、すべて報告する。
-- 前回の記録がない source は、今の状態を記録するだけで報告しない。比べる相手がなく、既存の内容がすべて変更に見えるため。
+- 前回の記録がない source と、記録に `items` がない `web_doc` は、今の状態を記録するだけで報告しない。比べる相手がなく、既存の内容がすべて変更に見えるため。
 - 読めなかった source は記録を更新せず、最後にエラーとして報告する。
 
 ## 3. このリポジトリへの影響を確かめる
