@@ -34,7 +34,9 @@ iOSInjectionProject/
 # Local secrets（万一作られた場合に備えて）
 *.pem
 *.p12
+*.p8
+*.key
 *.mobileprovision
 *.cer
 .env
-.env.local
+.env.*
