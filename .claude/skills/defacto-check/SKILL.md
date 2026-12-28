@@ -1,35 +1,45 @@
 ---
 name: defacto-check
-description: Apple と Swift の公式ドキュメント、リリースノート、CI の runner の変更を調べ、前回からの差分のうち、このリポジトリに関係するものを GitHub Issue にする。
+description: Xcode と iOS のリリースノート、Swift の公式情報、CI の runner の変更を調べ、前回からの差分のうち、このリポジトリに関係するものを GitHub Issue にする。
 argument-hint: "[--dry-run] [--source=<id>]"
 disable-model-invocation: true
 ---
 
 # /defacto-check — 公式の変更を調べて Issue にする
 
-調べる先は [sources.yaml](sources.yaml)、前回の結果は `state/state.json`（Git の管理外）にある。
+調べる先は [sources.yaml](sources.yaml)、前回の結果は `state/<source-id>.txt`（Git の管理外）にある。
 
 | 引数 | 動作 |
 |---|---|
-| `--dry-run` | Issue を作らず、同じ内容を画面に出す。`state.json` には、まだ記録のない source だけを書く |
+| `--dry-run` | Issue を作らず、同じ内容を画面に出す。記録は、まだ記録のない source だけに書く |
 | `--source=<id>` | その 1 件だけを調べる |
 
 ## 1. 準備する
 
 - `gh auth status` と `git remote get-url origin` を確かめる。どちらかが使えなければ `--dry-run` に切り替え、そのことを伝える。
-- `state.json` がなければ初回とみなす。壊れていて読めなければ、`state.json.broken` に名前を変えて残し、初回とみなす。
 
 ## 2. 変更を見つける
 
-| `type` | 調べ方 | 記録する `signature` |
+| `type` | 調べ方 | 記録する内容 |
 |---|---|---|
-| `web_doc` | WebFetch で、`noise_filter.keywords` に当てはまる項目（API 名、見出し、バージョンなど）を抜き出し、前回の `items` と比べる | なし（抜き出した項目を `items` に残す） |
-| `github_releases` | `gh api "repos/<repo>/releases?per_page=100"` で、前回のタグより新しいリリースをすべて読む | `release:<最新の tag>` |
-| `github_commits` | `gh api --paginate "repos/<repo>/compare/<前回の sha>...<branch>?per_page=100"` で、前回より後のコミットをすべて読む | `commit:<最新の sha>` |
+| `web_doc` | 下のコマンドで項目を抜き出し、前回の記録と `diff` で比べる | 抜き出した項目 |
+| `github_releases` | `gh api "repos/<repo>/releases?per_page=100"` で、前回のタグより新しいリリースをすべて読む | 最新の tag |
+| `github_commits` | `gh api --paginate "repos/<repo>/compare/<前回の sha>...<branch>?per_page=100"` で、前回より後のコミットをすべて読む | 最新の sha |
 
-- 報告するのは、`noise_filter.keywords` のどれかに当てはまる変更だけにする。空なら、すべて報告する。
-- 前回の記録がない source と、記録に `items` がない `web_doc` は、今の状態を記録するだけで報告しない。比べる相手がなく、既存の内容がすべて変更に見えるため。
-- 読めなかった source は記録を更新せず、最後にエラーとして報告する。
+`web_doc` は、リポジトリ直下で次のように調べる。`<一時フォルダ>` はリポジトリの外に置く。WebFetch は、長いページの後半を読めず、抜き出し方も毎回変わるため使わない。
+
+```bash
+set -o pipefail
+curl -fsSL --compressed "<url>" \
+  | python3 .claude/skills/defacto-check/extract.py "<キーワード 1>" "<キーワード 2>" \
+  > "<一時フォルダ>/<source-id>.txt" \
+  && diff .claude/skills/defacto-check/state/<source-id>.txt "<一時フォルダ>/<source-id>.txt"
+```
+
+- キーワードには、その source の `noise_filter.keywords` をすべて渡す。
+- 報告するのは、キーワードのどれかを含む変更だけにする（大文字と小文字は区別しない）。`github_releases` と `github_commits` では、読んだ本文と照らし合わせる。
+- 前回の記録がない source は、今の状態を記録するだけで報告しない。比べる相手がなく、既存の内容がすべて変更に見えるため。
+- コマンドが失敗した source は記録を更新せず、最後にエラーとして報告する。`diff` が差分を表示して終了コード 1 になるのは、変更があったという意味で、失敗ではない。
 
 ## 3. このリポジトリへの影響を確かめる
 
@@ -66,10 +76,6 @@ disable-model-invocation: true
 
 ## 5. 記録して報告する
 
-調べ終えた source ごとに、`state.json` を次の形で更新する（`--dry-run` では、まだ記録のない source だけ）。Issue の作成に失敗した source は更新しない。次の実行でもう一度見つけるため。
-
-```json
-{ "<source-id>": { "last_checked": "<ISO 8601>", "signature": "<上の表の値>", "items": ["<web_doc で抜き出した項目>"] } }
-```
+調べ終えた source ごとに、`state/<source-id>.txt` を今回の内容に置き換える（`--dry-run` では、まだ記録のない source だけ）。Issue の作成に失敗した source は置き換えない。次の実行でもう一度見つけるため。
 
 最後に、調べた件数、作った Issue の URL、`info` の変更、エラーになった source を報告する。
