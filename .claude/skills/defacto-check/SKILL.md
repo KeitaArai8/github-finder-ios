@@ -37,7 +37,7 @@ curl -fsSL --compressed "<url>" \
 ```
 
 - キーワードには、その source の `noise_filter.keywords` をすべて渡す。
-- 報告するのは、キーワードのどれかを含む変更だけにする（大文字と小文字は区別しない）。`github_releases` と `github_commits` では、読んだ本文と照らし合わせる。
+- 影響を確かめるのは、キーワードのどれかを含む変更だけにする（大文字と小文字は区別しない）。`github_releases` ではリリースの本文に、`github_commits` ではコミットメッセージと、差分で追加された `Status:` の行（行頭は `*` か `-`）に照らし合わせる。提案の承認がメッセージに書かれないことがあり、差分のほかの行では `accept` などが普通の英単語としても使われるため。
 - 前回の記録がない source は、今の状態を記録するだけで報告しない。比べる相手がなく、既存の内容がすべて変更に見えるため。
 - コマンドが失敗した source は記録を更新せず、最後にエラーとして報告する。`diff` が差分を表示して終了コード 1 になるのは、変更があったという意味で、失敗ではない。
 
@@ -53,7 +53,7 @@ curl -fsSL --compressed "<url>" \
 
 ## 4. Issue を作る
 
-`breaking` と `migration` は、変更ごとに Issue を作る。`info` は最後の報告にだけ書く。同じ変更の Issue がすでにないかを、`gh issue list --state all --search` で先に確かめる。
+`breaking` と `migration` は、変更ごとに Issue を作る。`info` は最後の報告にだけ書く。同じ変更の Issue がすでにないかを、`gh issue list --state all --search` で先に確かめる。あれば、閉じていても新しく作らない。閉じた Issue は、対応済みか、対応しないと決めたものだから。ただし、非推奨だったものが削除されたときは、別の変更として新しく作る。
 
 - タイトル: `[defacto-watch] <source-id>: <変更の要約>`
 - ラベル: `defacto-watch`。なければ `gh label create defacto-watch` で作る（ないラベルを指定すると、`gh issue create` が失敗するため）。
@@ -78,4 +78,4 @@ curl -fsSL --compressed "<url>" \
 
 調べ終えた source ごとに、`state/<source-id>.txt` を今回の内容に置き換える（`--dry-run` では、まだ記録のない source だけ）。Issue の作成に失敗した source は置き換えない。次の実行でもう一度見つけるため。
 
-最後に、調べた件数、作った Issue の URL、`info` の変更、エラーになった source を報告する。
+最後に、調べた件数、作った Issue とすでにあった Issue の URL、`info` の変更、エラーになった source を報告する。キーワードに当てはまらなかった新しいリリースやコミットは、source ごとに件数だけを書く。
