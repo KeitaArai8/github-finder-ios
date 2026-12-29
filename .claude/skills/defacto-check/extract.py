@@ -5,6 +5,7 @@
 
 Apple のドキュメント (JSON)、Atom フィード、テキスト (Markdown など) を読む。
 Apple のドキュメントでは、項目の上にある見出しも照合の対象にし、出力に含める。
+リリースノートの一覧のように、ほかのページへのリンクが並ぶときは、題名とパスを 1 件とする。
 """
 
 import json
@@ -31,8 +32,9 @@ def plain_text(node):
 
 
 def apple_doc_items(source):
+    page = json.loads(source)
     headings = {}
-    for section in json.loads(source)["primaryContentSections"]:
+    for section in page["primaryContentSections"]:
         for block in section.get("content", []):
             if block["type"] == "heading":
                 level = block["level"]
@@ -41,6 +43,10 @@ def apple_doc_items(source):
                 continue
             for item in block.get("items", [block]):
                 yield " / ".join([*headings.values(), plain_text(item)])
+    for topic in page.get("topicSections", []):
+        for identifier in topic["identifiers"]:
+            link = page["references"][identifier]
+            yield f'{link["title"]} / {link["url"]}'
 
 
 def atom_items(source):
