@@ -9,6 +9,13 @@
 sources:
   # ===== Xcode リリースノート (JSON endpoint) =====
 
+  - id: xcode-release-notes-index
+    name: Xcode Release Notes の一覧 (JSON)
+    url: https://developer.apple.com/tutorials/data/documentation/xcode-release-notes.json
+    type: web_doc
+    noise_filter:
+      keywords: ["Release Notes /"]
+
   - id: xcode-27-3-release-notes
     name: Xcode 27.3 Release Notes (JSON)
     url: https://developer.apple.com/tutorials/data/documentation/xcode-release-notes/xcode-27_3-release-notes.json
@@ -46,6 +53,20 @@ sources:
 
   # ===== iOS リリースノート (JSON endpoint) =====
   # iOS 27.1 のリリースノートは公開されていない。
+
+  - id: ios-release-notes-index
+    name: iOS & iPadOS Release Notes の一覧 (JSON)
+    url: https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes.json
+    type: web_doc
+    noise_filter:
+      keywords: ["Release Notes /"]
+
+  - id: ios-27-4-release-notes
+    name: iOS & iPadOS 27.4 Release Notes (JSON)
+    url: https://developer.apple.com/tutorials/data/documentation/ios-ipados-release-notes/ios-ipados-27_4-release-notes.json
+    type: web_doc
+    noise_filter:
+      keywords: [Deprecat, SwiftUI, SwiftData, WidgetKit, UIKit]
 
   - id: ios-27-3-release-notes
     name: iOS & iPadOS 27.3 Release Notes (JSON)
